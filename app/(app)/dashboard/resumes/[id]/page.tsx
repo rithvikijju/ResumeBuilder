@@ -5,6 +5,7 @@ import { ResumeSchema, type ResumePayload } from "@/lib/resume/schema";
 import { TemplateRenderer } from "@/components/resume/template-renderer";
 import { getTemplateById } from "@/lib/resume/templates";
 import { PdfExportButton } from "@/components/resume/pdf-export-button";
+import { OverleafButton } from "@/components/resume/overleaf-button";
 import { loadLatexTemplate, fillLatexTemplate } from "@/lib/resume/latex-templates";
 
 type ResumeDetailProps = {
@@ -102,33 +103,47 @@ export default async function ResumeDetailPage({ params }: ResumeDetailProps) {
             Back to list
           </Link>
           {latexSource ? (
-            <PdfExportButton
-              resumeId={id}
-              latexSource={latexSource}
-              filename={data.title || "resume"}
-            />
+            <>
+              <PdfExportButton
+                resumeId={id}
+                latexSource={latexSource}
+                filename={data.title || "resume"}
+              />
+              <OverleafButton
+                resumeId={id}
+                latexSource={latexSource}
+                filename={data.title || "resume"}
+              />
+            </>
           ) : (
-            <a
-              href={`/dashboard/resumes/${id}/export-pdf`}
-              download
-              className="inline-flex items-center rounded-lg bg-blue-800 px-4 py-2 text-sm font-medium text-white transition-all duration-200 hover:bg-blue-700 shadow-sm hover:shadow"
-            >
-              Export PDF
-            </a>
+            <>
+              <a
+                href={`/dashboard/resumes/${id}/export-pdf`}
+                download
+                className="inline-flex items-center rounded-lg bg-blue-800 px-4 py-2 text-sm font-medium text-white transition-all duration-200 hover:bg-blue-700 shadow-sm hover:shadow"
+              >
+                Export PDF
+              </a>
+              <a
+                href={`/dashboard/resumes/${id}/export-latex`}
+                download
+                className="inline-flex items-center rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition-all duration-200 hover:bg-blue-50"
+              >
+                Export LaTeX
+              </a>
+            </>
           )}
-          <a
-            href={`/dashboard/resumes/${id}/export-latex`}
-            download
-            className="inline-flex items-center rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition-all duration-200 hover:bg-blue-50"
-          >
-            Export LaTeX
-          </a>
         </div>
       </header>
 
       {template && (
         <div className="rounded-xl border border-gray-200 bg-white p-8 shadow-sm">
-          <TemplateRenderer resume={resume} template={template} />
+          <TemplateRenderer 
+            resume={resume} 
+            template={template}
+            resumeId={id}
+            jobDescriptionId={(data as any).job_description_id}
+          />
         </div>
       )}
 

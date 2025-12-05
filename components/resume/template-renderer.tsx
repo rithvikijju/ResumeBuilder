@@ -2,13 +2,16 @@
 
 import { type ResumeTemplate } from "@/lib/resume/templates";
 import type { ResumePayload } from "@/lib/resume/schema";
+import { RewriteButton } from "./rewrite-button";
 
 type TemplateRendererProps = {
   resume: ResumePayload;
   template: ResumeTemplate | null;
+  resumeId?: string;
+  jobDescriptionId?: string;
 };
 
-export function TemplateRenderer({ resume, template }: TemplateRendererProps) {
+export function TemplateRenderer({ resume, template, resumeId, jobDescriptionId }: TemplateRendererProps) {
   if (!template) {
     return <div>Template not found</div>;
   }
@@ -34,7 +37,7 @@ export function TemplateRenderer({ resume, template }: TemplateRendererProps) {
       )}
 
       {isStructured ? (
-        <StructuredResumeContent resume={resume} template={template} />
+        <StructuredResumeContent resume={resume} template={template} resumeId={resumeId} jobDescriptionId={jobDescriptionId} />
       ) : (
         <StandardResumeContent resume={resume} template={template} />
       )}
@@ -149,7 +152,7 @@ function StandardResumeContent({ resume, template }: { resume: ResumePayload; te
   );
 }
 
-function StructuredResumeContent({ resume, template }: { resume: ResumePayload; template: ResumeTemplate }) {
+function StructuredResumeContent({ resume, template, resumeId, jobDescriptionId }: { resume: ResumePayload; template: ResumeTemplate; resumeId?: string; jobDescriptionId?: string }) {
   if (!("experience" in resume || "education" in resume || "projects" in resume)) return null;
 
   return (
@@ -161,6 +164,8 @@ function StructuredResumeContent({ resume, template }: { resume: ResumePayload; 
               key="education"
               education={resume.education}
               template={template}
+              resumeId={resumeId}
+              jobDescriptionId={jobDescriptionId}
             />
           );
         }
@@ -170,6 +175,8 @@ function StructuredResumeContent({ resume, template }: { resume: ResumePayload; 
               key="experience"
               experience={resume.experience}
               template={template}
+              resumeId={resumeId}
+              jobDescriptionId={jobDescriptionId}
             />
           );
         }
@@ -179,6 +186,8 @@ function StructuredResumeContent({ resume, template }: { resume: ResumePayload; 
               key="projects"
               projects={resume.projects}
               template={template}
+              resumeId={resumeId}
+              jobDescriptionId={jobDescriptionId}
             />
           );
         }
@@ -195,6 +204,8 @@ function StructuredResumeContent({ resume, template }: { resume: ResumePayload; 
 function StructuredEducationSection({
   education,
   template,
+  resumeId,
+  jobDescriptionId,
 }: {
   education: Array<{
     institution: string;
@@ -204,6 +215,8 @@ function StructuredEducationSection({
     end_date?: string;
   }>;
   template: ResumeTemplate;
+  resumeId?: string;
+  jobDescriptionId?: string;
 }) {
   return (
     <section className="mb-6">
@@ -220,7 +233,17 @@ function StructuredEducationSection({
       </h2>
       <div className="space-y-4">
         {education.map((edu, idx) => (
-          <div key={idx} className="mb-3">
+          <div key={idx} className="mb-3 group relative">
+            {resumeId && (
+              <div className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <RewriteButton
+                  resumeId={resumeId}
+                  sectionType="education"
+                  itemIndex={idx}
+                  jobDescriptionId={jobDescriptionId}
+                />
+              </div>
+            )}
             <h3 className="font-semibold mb-1">
               {edu.degree} - {edu.institution}
               {edu.location && `, ${edu.location}`}
@@ -240,6 +263,8 @@ function StructuredEducationSection({
 function StructuredExperienceSection({
   experience,
   template,
+  resumeId,
+  jobDescriptionId,
 }: {
   experience: Array<{
     title: string;
@@ -250,6 +275,8 @@ function StructuredExperienceSection({
     bullets: string[];
   }>;
   template: ResumeTemplate;
+  resumeId?: string;
+  jobDescriptionId?: string;
 }) {
   return (
     <section className="mb-6">
@@ -266,7 +293,17 @@ function StructuredExperienceSection({
       </h2>
       <div className="space-y-4">
         {experience.map((exp, idx) => (
-          <div key={idx} className="mb-3">
+          <div key={idx} className="mb-3 group relative">
+            {resumeId && (
+              <div className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                <RewriteButton
+                  resumeId={resumeId}
+                  sectionType="experience"
+                  itemIndex={idx}
+                  jobDescriptionId={jobDescriptionId}
+                />
+              </div>
+            )}
             <h3 className="font-semibold mb-1">
               {exp.title} | {exp.organization}
               {exp.location && `, ${exp.location}`}
@@ -300,6 +337,8 @@ function StructuredExperienceSection({
 function StructuredProjectsSection({
   projects,
   template,
+  resumeId,
+  jobDescriptionId,
 }: {
   projects: Array<{
     name: string;
@@ -309,6 +348,8 @@ function StructuredProjectsSection({
     bullets: string[];
   }>;
   template: ResumeTemplate;
+  resumeId?: string;
+  jobDescriptionId?: string;
 }) {
   return (
     <section className="mb-6">
@@ -325,7 +366,17 @@ function StructuredProjectsSection({
       </h2>
       <div className="space-y-4">
         {projects.map((project, idx) => (
-          <div key={idx} className="mb-3">
+          <div key={idx} className="mb-3 group relative">
+            {resumeId && (
+              <div className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                <RewriteButton
+                  resumeId={resumeId}
+                  sectionType="projects"
+                  itemIndex={idx}
+                  jobDescriptionId={jobDescriptionId}
+                />
+              </div>
+            )}
             <h3 className="font-semibold mb-1">
               {project.name}
               {project.tech_stack && project.tech_stack.length > 0 && (

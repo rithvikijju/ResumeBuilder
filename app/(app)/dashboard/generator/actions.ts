@@ -369,6 +369,9 @@ export async function generateResume(
     links: ((profile as any)?.links as Array<{ label: string; url: string }>) || [],
   };
   
+  // Analyze job role for role-specific customization
+  const roleAnalysis = await analyzeJobRole(jobDescription);
+  
   const prompt = buildPrompt(
     jobDescription,
     projects,
@@ -377,7 +380,8 @@ export async function generateResume(
     skills,
     templateId,
     template,
-    userInfo
+    userInfo,
+    roleAnalysis
   );
   const openai = getOpenAIClient();
 
@@ -509,6 +513,95 @@ export async function generateResume(
   };
 }
 
+/**
+ * Analyze job description to determine role type and key requirements
+ */
+async function analyzeJobRole(
+  jobDescription: {
+    role_title: string | null;
+    company: string | null;
+    job_text: string;
+    keywords: string[] | null;
+  }
+): Promise<{
+  roleType: string;
+  keyRequirements: string[];
+  prioritySkills: string[];
+  emphasisAreas: string[];
+}> {
+  const openai = getOpenAIClient();
+  
+  const prompt = `Analyze this job description and identify:
+1. Role type (e.g., "Investment Banking", "Software Engineering", "Quantitative Finance", "Data Science", "Consulting", "Product Management", etc.)
+2. Top 5-7 key requirements/skills
+3. Priority skills that should be emphasized
+4. Areas to emphasize (e.g., "technical skills", "leadership", "analytical ability", "communication", "financial modeling", etc.)
+
+Job Title: ${jobDescription.role_title || "N/A"}
+Company: ${jobDescription.company || "N/A"}
+Job Description:
+${jobDescription.job_text.substring(0, 3000)}
+
+Keywords: ${jobDescription.keywords?.join(", ") || "None"}
+
+Respond with ONLY a JSON object:
+{
+  "roleType": "string (specific role category)",
+  "keyRequirements": ["requirement1", "requirement2", ...],
+  "prioritySkills": ["skill1", "skill2", ...],
+  "emphasisAreas": ["area1", "area2", ...]
+}`;
+
+  try {
+    const response = await openai.responses.create({
+      model: "gpt-4o-mini",
+      temperature: 0,
+      input: [
+        {
+          role: "user",
+          content: [{ type: "input_text", text: prompt }],
+        },
+      ],
+      text: { format: { type: "json_object" } },
+    });
+
+    const text = Array.isArray(response.output)
+      ? response.output
+          .map((item) =>
+            "content" in item && Array.isArray(item.content)
+              ? item.content
+                  .map((chunk) =>
+                    typeof chunk === "string"
+                      ? chunk
+                      : "text" in chunk
+                      ? chunk.text
+                      : ""
+                  )
+                  .join("")
+              : ""
+          )
+          .join("")
+      : (response as unknown as { output_text?: string }).output_text ?? "";
+
+    const analysis = JSON.parse(text || "{}");
+    
+    return {
+      roleType: analysis.roleType || "General",
+      keyRequirements: Array.isArray(analysis.keyRequirements) ? analysis.keyRequirements : [],
+      prioritySkills: Array.isArray(analysis.prioritySkills) ? analysis.prioritySkills : [],
+      emphasisAreas: Array.isArray(analysis.emphasisAreas) ? analysis.emphasisAreas : [],
+    };
+  } catch (error) {
+    console.warn("Failed to analyze job role, using defaults:", error);
+    return {
+      roleType: "General",
+      keyRequirements: [],
+      prioritySkills: [],
+      emphasisAreas: [],
+    };
+  }
+}
+
 function buildPrompt(
   jobDescription: {
     role_title: string | null;
@@ -555,6 +648,12 @@ function buildPrompt(
     phone: string;
     location: string;
     links: Array<{ label: string; url: string }>;
+  },
+  roleAnalysis: {
+    roleType: string;
+    keyRequirements: string[];
+    prioritySkills: string[];
+    emphasisAreas: string[];
   }
 ) {
   const jobSummary = [
@@ -686,27 +785,54 @@ ${list}`;
     "Skill groups:",
     skillDetails,
     "",
+    "ROLE-SPECIFIC ANALYSIS:",
+    `Role Type: ${roleAnalysis.roleType}`,
+    `Key Requirements: ${roleAnalysis.keyRequirements.length > 0 ? roleAnalysis.keyRequirements.join(", ") : "General professional skills"}`,
+    `Priority Skills: ${roleAnalysis.prioritySkills.length > 0 ? roleAnalysis.prioritySkills.join(", ") : "All relevant skills"}`,
+    `Emphasis Areas: ${roleAnalysis.emphasisAreas.length > 0 ? roleAnalysis.emphasisAreas.join(", ") : "General professional competencies"}`,
+    "",
     "CRITICAL INSTRUCTIONS:",
     "",
-    "1. USE BULLET POINTS VERBATIM:",
-    "   - For experiences: Use the exact bullet points from the 'achievements' array. Do NOT summarize, reword, or combine them.",
-    "   - For projects: Use the exact bullet points from the 'highlights' array. Do NOT summarize, reword, or combine them.",
-    "   - For education: Use the exact bullet points from the 'achievements' array if provided.",
-    "   - You may only reorder bullets for better flow, but the text must remain EXACTLY as provided.",
+    "1. ROLE-SPECIFIC CUSTOMIZATION (CRITICAL - This is what makes resumes different for different roles):",
+    `   - This is a ${roleAnalysis.roleType} role. Tailor EVERYTHING to match this role type.`,
+    `   - Prioritize experiences/projects that demonstrate: ${roleAnalysis.emphasisAreas.length > 0 ? roleAnalysis.emphasisAreas.join(", ") : "relevance to the role"}`,
+    `   - Order experiences and projects by relevance to ${roleAnalysis.roleType} - most relevant first.`,
+    `   - For ${roleAnalysis.roleType} roles, emphasize: ${roleAnalysis.prioritySkills.length > 0 ? roleAnalysis.prioritySkills.join(", ") : "role-specific skills"}`,
+    "   - REWRITE BULLET POINTS to highlight role-specific achievements:",
+    "     * While keeping the core achievement, emphasize aspects that match the role requirements",
+    "     * Add role-specific keywords naturally into bullet points",
+    "     * Highlight metrics, impact, and skills that matter for this role type",
+    "     * Example: For IB roles, emphasize financial analysis, modeling, deal experience",
+    "     * Example: For SWE roles, emphasize technical skills, system design, code quality",
+    "   - Different roles should produce DIFFERENT resumes even with the same base experiences",
     "",
-    "2. ONE-PAGE LIMIT WITH MAXIMUM CONTENT:",
+    "2. USE BULLET POINTS WITH ROLE-SPECIFIC EMPHASIS:",
+    "   - For experiences: Start with the bullet points from 'achievements' but ADAPT them to emphasize role-relevant aspects",
+    "   - For projects: Start with the bullet points from 'highlights' but ADAPT them to emphasize role-relevant aspects",
+    "   - For education: Use the bullet points from 'achievements' if provided, with role-specific emphasis",
+    "   - ADAPTATION RULES (keep core achievement, emphasize role-relevant parts):",
+    "     * Keep the core achievement, action verb, and metrics/numbers",
+    "     * Emphasize the skills/technologies/context that match the role requirements",
+    "     * Add role-specific keywords naturally (e.g., 'financial modeling', 'DCF analysis' for IB; 'system design', 'API development' for SWE)",
+    "     * Reorder words/phrases to put role-relevant terms first or more prominently",
+    "     * Example IB: 'Built financial model' → 'Developed DCF financial model to value...'",
+    "     * Example SWE: 'Built financial model' → 'Designed and implemented financial modeling system using Python...'",
+    "   - Order bullets within each experience/project by relevance to the role (most relevant first)",
+    "   - Order experiences/projects themselves by overall relevance to the role (most relevant first)",
+    "",
+    "3. ONE-PAGE LIMIT WITH ROLE-SPECIFIC PRIORITIZATION:",
     "   - The resume MUST fit on a single page (8.5\" x 11\"), but include AS MUCH relevant information as possible.",
     "   - Include ALL relevant bullets from experiences and projects - do not limit to 3-4. Use compact formatting to fit more content.",
     "   - Prioritize by relevance to the job, but include as many bullets as can fit on one page.",
     "   - Use tight spacing and compact formatting to maximize content while maintaining readability.",
     "   - Keep summary to 2-3 sentences maximum if included.",
     "",
-    "3. NO TITLE IN RESUME CONTENT:",
+    "4. NO TITLE IN RESUME CONTENT:",
     "   - DO NOT include a resume title, heading, or name in the resume content itself.",
     "   - The resume content should start directly with sections (Education, Experience, Projects, etc.).",
     "   - Only include the header information (name, contact) if using structured format with header field.",
     "",
-    `4. TEMPLATE STYLING: ${template.name} (${template.category})`,
+    `5. TEMPLATE STYLING: ${template.name} (${template.category})`,
     `   - Follow the template's section order EXACTLY: ${template.layout.sectionOrder.join(", ")}`,
     `   - ${template.layout.showSummary ? "Include" : "Do NOT include"} a professional summary.`,
     `   - Format skills as: ${template.layout.skillsFormat}`,
@@ -714,7 +840,7 @@ ${list}`;
     `   - Use proper section headers, date formats (${template.formatting.dateFormat}), and bullet styles (${template.formatting.bulletStyle}).`,
     `   - Ensure the resume looks professional and matches industry standards for ${template.category} resumes.`,
     "",
-    "5. FORMATTING REQUIREMENTS (CRITICAL - Match Jake Ryan resume style):",
+    "6. FORMATTING REQUIREMENTS (CRITICAL - Match Jake Ryan resume style):",
     "   - Header: Name should be centered, large, bold, small caps. Contact info on one line with '|' separators.",
     "   - Education/Experience: Use two-column layout - Title/Institution on left, Dates on right.",
     "   - Dates: Format as 'MMM YYYY -- MMM YYYY' or 'MMM YYYY -- Present' (e.g., 'Aug. 2018 -- May 2021').",
@@ -724,7 +850,7 @@ ${list}`;
     "   - Skills: Format as 'Category: skill1, skill2, skill3' with categories like 'Languages:', 'Frameworks:', 'Tools:'.",
     "   - Use compact, professional spacing throughout to fit maximum content on one page.",
     "",
-    "6. OUTPUT FORMAT:",
+    "7. OUTPUT FORMAT:",
     "   - You MUST return valid JSON only. Do not include any text before or after the JSON object.",
     "   - The response must be valid JSON that matches the schema below.",
     "",
@@ -776,9 +902,9 @@ ${JSON.stringify(
       "Tools": ["string"]
     },
     insights: {
-      suggestions: ["string"],
-      missingKeywords: ["string"],
-      strengths: ["string"]
+      suggestions: ["string - what to add to improve fit", "string - how to rewrite specific bullets for better role alignment"],
+      missingKeywords: ["string - keywords from job not in resume"],
+      strengths: ["string - what makes this resume strong"]
     },
     templateAnalytics: {
       whyThisTemplate: "string",
@@ -821,11 +947,11 @@ ${JSON.stringify(
           secondary: ["string"],
           tools: ["string"],
         },
-        insights: {
-          suggestions: ["string - what to add to improve fit"],
-          missingKeywords: ["string - keywords from job not in resume"],
-          strengths: ["string - what makes this resume strong"],
-        },
+    insights: {
+      suggestions: ["string - what to add to improve fit", "string - how to rewrite specific bullets for better role alignment (e.g., 'Rewrite Project X bullet 2 to emphasize financial modeling instead of coding')"],
+      missingKeywords: ["string - keywords from job not in resume"],
+      strengths: ["string - what makes this resume strong"],
+    },
         templateAnalytics: {
           whyThisTemplate: "string - why this template is best for this role",
           atsCompatibility: "string - ATS optimization notes",
@@ -839,14 +965,17 @@ ${JSON.stringify(
     "IMPORTANT: You must return valid JSON only. Do not include any text before or after the JSON object.",
     "",
     "CRITICAL REMINDERS:",
-    "- Use bullet points VERBATIM from the achievements/highlights arrays. Copy them EXACTLY as written.",
+    `- This is a ${roleAnalysis.roleType} role - the resume MUST be tailored specifically for this role type`,
+    "- REWRITE bullet points to emphasize role-specific achievements and skills (do NOT copy verbatim - customize for the role)",
+    "- Order experiences and projects by relevance to the role - most relevant first",
     "- Each bullet point should be a SEPARATE item in the items array. Do NOT combine multiple bullets into one item.",
-    "- You may reorder bullets for better relevance, but the text must remain unchanged.",
+    "- Prioritize content that demonstrates: " + (roleAnalysis.emphasisAreas.length > 0 ? roleAnalysis.emphasisAreas.join(", ") : "role-specific competencies"),
     "- The resume MUST fit on one page, but include AS MUCH relevant content as possible using compact formatting.",
     "- For each experience/project, create one item per bullet point with the heading showing role/company/dates.",
     "- Example: If an experience has 3 bullets, create 3 separate items, each with the same heading but different content.",
     "- DO NOT include a title or heading like 'Resume' or the job title in the resume content - start directly with sections.",
     "- Include all relevant experiences, projects, education, and skills that fit on one page with proper formatting.",
+    `- IMPORTANT: For ${roleAnalysis.roleType} roles, ensure the resume highlights ${roleAnalysis.prioritySkills.length > 0 ? roleAnalysis.prioritySkills.join(", ") : "role-specific skills"}`,
   ].join("\n");
 }
 
